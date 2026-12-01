@@ -407,6 +407,25 @@ def worst_status(receipts: list[dict[str, Any]]) -> str:
     return max((receipt["status"] for receipt in receipts), key=rank.__getitem__, default="pending")
 
 
+def baseline_not_due_is_expected(receipt: dict[str, Any]) -> bool:
+    checks = receipt.get("checks", [])
+    return (
+        receipt.get("status") == "pending"
+        and receipt.get("metrics", {}).get("baselineNotDue") is True
+        and isinstance(checks, list)
+        and bool(checks)
+        and all(isinstance(check, dict) and check.get("status") == "pending" for check in checks)
+        and not receipt.get("anomalies")
+        and not receipt.get("pending")
+    )
+
+
+def normalize_expected_baseline(receipt: dict[str, Any]) -> dict[str, Any]:
+    if not baseline_not_due_is_expected(receipt):
+        return receipt
+    return {**receipt, "status": "ok"}
+
+
 def group_summary(receipts: list[dict[str, Any]], healthy_text: str) -> tuple[str, list[dict[str, Any]], list[str]]:
     status = worst_status(receipts)
     anomalies = [item for receipt in receipts for item in receipt.get("anomalies", []) if isinstance(item, dict)]
@@ -468,6 +487,8 @@ def render_report(
     now: datetime,
     gemini_manifest: Path | None = None,
     qwen_receipt: Path | None = None,
+    gemini_closeout_valid: bool | None = None,
+    chain_closeout_valid: bool | None = None,
 ) -> str:
     receipts = {
         component: load_receipt(
@@ -488,6 +509,13 @@ def render_report(
         for component in MONTHLY_COMPONENTS
     }
     gemini = load_gemini_manifest(gemini_manifest, now) if gemini_manifest is not None else None
+    if gemini_closeout_valid is False:
+        gemini = {"schema": SCHEMA, "producer": "health-renderer", "component": "gemini-index",
+            "declarationKey": "gemini-index", "status": "error", "checkedAt": now.isoformat(),
+            "summary": "本次每日鏈的 Gemini 索引／快照尚未完整驗證", "checks": [], "metrics": {},
+            "anomalies": [{"code": "gemini_chain_incomplete", "summary": "本次 closeout 不完整或身分不符",
+                "impact": "不可將較早成功收據當成本次完成", "dataLoss": "unknown", "repairStatus": "保留證據並核對失敗步驟"}],
+            "pending": ["等待本次 Gemini 完整 closeout 驗證"]}
     qwen = load_qwen_receipt(qwen_receipt, now) if gemini is None and qwen_receipt is not None else None
 
     effective_receipts = supersede_drained_queue_pending(receipts)
@@ -495,6 +523,11 @@ def render_report(
     core_text, core_anomalies, core_pending = group_summary([effective_receipts["core-backup"]], "完整")
     channel_rows = [effective_receipts[name] for name in ("discovery", "daily-sync-1", "daily-sync-2", "daily-sync-3", "caught-up-audit", "backlog")]
     channel_text, channel_anomalies, channel_pending = group_summary(channel_rows, "全部追平")
+    audit_receipt = effective_receipts["caught-up-audit"]
+    fresh_scheduled = int(audit_receipt.get("metrics", {}).get("freshScheduledQueue", 0))
+    attention_queue = int(audit_receipt.get("metrics", {}).get("attentionQueue", 0))
+    if audit_receipt.get("status") == "ok" and fresh_scheduled and attention_queue == 0:
+        channel_text = f"正常；{fresh_scheduled} 個新訊息項目已排入今晚自動追補"
     if all_daily_sync_locked(receipts):
         channel_text = "三次日常同步都因另一個備份流程占用而安全略過，尚待後續補跑確認"
         channel_anomalies.append({
@@ -507,17 +540,13 @@ def render_report(
     weekly_text, weekly_anomalies, weekly_pending = group_summary(
         weekly_rows, "完整清單與 Raw 全歷史對帳通過",
     )
-    if weekly_rows and all(
-        row.get("metrics", {}).get("baselineNotDue") is True for row in weekly_rows
-    ):
+    if weekly_rows and all(baseline_not_due_is_expected(row) for row in weekly_rows):
         weekly_text = "已安裝，尚未到首次每週驗證（不影響目前原始備份）"
     monthly_rows = list(monthly.values())
     monthly_text, monthly_anomalies, monthly_pending = group_summary(
         monthly_rows, "工作區快照、校驗與還原測試通過",
     )
-    if monthly_rows and all(
-        row.get("metrics", {}).get("baselineNotDue") is True for row in monthly_rows
-    ):
+    if monthly_rows and all(baseline_not_due_is_expected(row) for row in monthly_rows):
         monthly_text = "已安裝，尚未到首次每月快照（不影響目前原始備份）"
     topology_text, topology_anomalies, topology_pending = group_summary([receipts["cron-topology"]], "正常")
     if gemini is not None:
@@ -532,7 +561,13 @@ def render_report(
         index_text, index_anomalies, index_pending = group_summary([qwen], "已同步")
 
     index_rows = [gemini] if gemini is not None else ([qwen] if qwen else [])
-    all_rows = [*effective_receipts.values(), *weekly.values(), *monthly.values(), *index_rows]
+    scheduled_rows = [
+        normalize_expected_baseline(row)
+        for row in (*weekly.values(), *monthly.values())
+    ]
+    all_rows = [*effective_receipts.values(), *scheduled_rows, *index_rows]
+    if chain_closeout_valid is False:
+        all_rows.append({"status": "error"})
     overall = worst_status(all_rows)
     anomalies = [
         *core_anomalies, *channel_anomalies, *index_anomalies,

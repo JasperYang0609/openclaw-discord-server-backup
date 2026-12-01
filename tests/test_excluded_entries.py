@@ -118,4 +118,37 @@ def test_audit_reports_active_queue_after_requeue(monkeypatch, tmp_path, capsys)
 
     assert result["requeued"] is True
     assert result["activeQueue"] == 1
+    assert result["freshScheduledQueue"] == 1
+    assert result["attentionQueue"] == 0
+    assert result["auditErrors"] == 0
+    assert result["cursorMismatchCount"] == 0
     assert queue["items"][0]["status"] == "queued"
+
+
+def test_audit_keeps_preexisting_active_queue_attention_worthy():
+    queue = {
+        "items": [
+            {
+                "entryKey": "fresh",
+                "status": "queued",
+                "reason": "live_probe_found_new_messages",
+                "attempts": 0,
+            },
+            {
+                "entryKey": "old",
+                "status": "queued",
+                "reason": "live_probe_found_new_messages",
+                "attempts": 0,
+            },
+        ]
+    }
+
+    active, fresh, attention = audit.classify_active_queue(
+        queue,
+        active_before={"old"},
+        live_new_keys={"fresh"},
+    )
+
+    assert len(active) == 2
+    assert [item["entryKey"] for item in fresh] == ["fresh"]
+    assert [item["entryKey"] for item in attention] == ["old"]

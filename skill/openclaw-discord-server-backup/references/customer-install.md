@@ -10,8 +10,8 @@
    A fresh default install creates the real directory
    `~/Desktop/南方資料備份/Discord資料`. For an explicitly approved custom location,
    use `--backup-root /absolute/path`; this prevents creation of a second Desktop root.
-3. Let the installer render, stage, canary-test, enable, and exactly verify all 11
-   owned jobs. A successful normal run reports `READY`; an identical rerun changes
+3. Let the installer render, stage, canary-test, activate, and exactly verify all 11
+   owned declarations (six enabled, five merged daily manual entries disabled). A successful normal run reports `READY`; an identical rerun changes
    nothing. Do not edit generated prompts or create cron jobs manually.
 4. Run the installed `scripts/post_run_check.py` and retain the transaction receipt.
 5. Confirm the first 07:05 report. Weekly/monthly items remain `尚未到首次驗證`
@@ -78,3 +78,16 @@ Run healthcheck and confirm:
 - the three deterministic daily-sync command jobs share one owner-only file lock
 - only the 07:05 health job announces routine output
 - a deliberately stale or malformed receipt makes the report non-green
+
+## Missed-cron recovery topology
+
+The 05:10 silent entry and 07:05 announce finalizer share one bounded daily chain.
+Finalizer-first admission executes missing predecessors instead of waiting for
+a queued cron. Five discovery/daily/audit declarations are retained disabled;
+night backlog, weekly jobs and monthly workspace snapshot keep their windows.
+Never re-enable the five merged schedules. Gemini remains a separate owner: when
+configured, deploy its fixed closeout wrappers and disable only its exact two old
+cron IDs separately. Merge dailyChain.gemini enabled/root/snapshotRoot settings;
+do not overwrite existing config, provider, source-map or credential settings.
+See scripts/run_daily_chain.py and the source repository's
+docs/reports/2026-11-23-missed-cron-chain-handoff.md for evidence and rollback.

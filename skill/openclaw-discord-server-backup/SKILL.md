@@ -27,15 +27,14 @@ A channel/thread is caught up only when `read after=<lastWrittenMessageId>` retu
 
 ## Standard workflow
 
-0. At 05:10, core workspace backup stages and manifest-verifies `核心文件/latest/`, preserves one immutable daily snapshot, and runs isolated restore canaries for latest and today's snapshot.
-1. At 05:25, deterministic discovery registers the complete channel/thread inventory and creates folders. It does not read message content.
-2. At 05:30, 05:40, and 05:50, daily sync runs in one shared persistent session and processes only healthy entries after the lock/inventory gate passes.
-3. If daily sync hits a page/message limit, it writes what it has, advances cursor only to written raw data, marks the entry partial, and enqueues backlog.
-4. Backlog worker processes queue-first using deterministic scripts and emits `auditWarnings` for stuck active catch-ups (`attempts > 5` on active queue items, `consecutiveErrors > 3` on entries). Schedule routine runs only at `10 0,1,2,3,4,23 * * *` in the customer timezone: 23:10 and 00:10–04:10. Do not add daytime runs; carry unfinished queue debt to the next night without increasing the bounded worker limits.
-5. At 06:10, audit probes every registered entry and requeues false-healthy entries.
-6. At 07:05, one health job refreshes topology evidence and publishes one plain-language report; routine technical jobs remain silent.
-7. Sunday inventory/raw jobs create immutable pre-repair evidence, and the monthly workspace snapshot runs verify plus restore-canary before becoming trusted.
-8. Optional local knowledge indexing remains a separately owned product and is trusted only through an explicit current-day receipt.
+0. At 05:10, one silent bounded daily chain runs Core Backup → Discovery → daily sync 1/2/3 → caught-up audit → optional Gemini complete index wrapper → verified Gemini snapshot. Every step must close out before its dependent starts.
+1. The existing 07:05 health finalizer shares the same OS lock and daily durable closeout. If admitted first after missed cron recovery, it executes missing predecessors itself; it never waits for a queued/unadmitted upstream. It may wait only for an actually held OS lock, within its deadline.
+2. Preserve the five old discovery/daily/audit declarations as disabled manual jobs. Do not enable them alongside the two daily chain entries. The backup installer still owns exactly 11 declarations and never adopts Gemini's two declarations.
+3. Bounded daily sync still writes verified raw before advancing cursors and queues unfinished work. Execution completion is separate from queue health: lock/inventory skips and failed/unknown work are not completion.
+4. Night backlog remains only at schedule 10 0,1,2,3,4,23 * * * (23:10 and 00:10–04:10) in the customer timezone, with existing bounded limits and independent lock. Never add daytime runs.
+5. The finalizer refreshes topology evidence and emits at most one plain-language report per exact daily closeout. Reserve output identity durably before emission; unknown delivery is not automatically resent. Failure must remain nonzero and cannot render as all-green.
+6. Sunday inventory/raw and the monthly workspace snapshot remain separate with unchanged schedules and locks. Optional Gemini wrappers remain Gemini-owned; deployment disables their exact two former cron entries separately, never through backup ownership.
+7. A failed/unknown daily step requires evidence review before operator recovery. Preserve receipts and archives; do not erase state or retry unknown external outcomes blindly.
 
 ## Scripts
 
@@ -114,3 +113,5 @@ window. Manual incident runs remain bounded and do not change the recurring cron
 - Every real failure alerts after one error; safe lock skips are recorded as delayed work, not job failures.
 - Technical jobs use `delivery=none`. Only the 07:05 health report announces.
 - A missing, stale, wrong-owner, wrong-producer, malformed, oversized, or wrong-date receipt can never produce a green report.
+
+Daily chain implementation: scripts/run_daily_chain.py; execution receipts are separate from health.

@@ -216,6 +216,57 @@ def test_later_zero_queue_audit_supersedes_only_bounded_pending_receipts(tmp_pat
     assert "下一批會續做" not in report
 
 
+def test_fresh_audit_queue_renders_normal_with_scheduled_catchup(tmp_path):
+    complete_local_receipts(tmp_path)
+    health.write_component(
+        tmp_path, "caught-up-audit", "ok",
+        "追平稽核通過；11 個新訊息項目已排入今晚自動追補",
+        "openclaw-discord-server-backup:123456789012345678:caught-up-audit:v1",
+        producer="openclaw-discord-server-backup/run-managed-component.v1",
+        checks=[{"key": "after_cursor", "status": "ok", "summary": "checked"}],
+        metrics={
+            "activeQueue": 11,
+            "freshScheduledQueue": 11,
+            "attentionQueue": 0,
+            "auditErrors": 0,
+            "cursorMismatchCount": 0,
+        },
+        checked_at=NOW.isoformat(),
+    )
+
+    report = health.render_report(tmp_path, now=NOW)
+
+    assert "✅ 正常" in report
+    assert "頻道／討論串：正常；11 個新訊息項目已排入今晚自動追補" in report
+    assert "待處理：無" in report
+    assert "⚠️ 需注意" not in report
+
+
+def test_attention_queue_still_renders_needs_attention(tmp_path):
+    complete_local_receipts(tmp_path)
+    health.write_component(
+        tmp_path, "caught-up-audit", "pending", "尚有先前排入的頻道未完成追趕",
+        "openclaw-discord-server-backup:123456789012345678:caught-up-audit:v1",
+        producer="openclaw-discord-server-backup/run-managed-component.v1",
+        checks=[{"key": "after_cursor", "status": "ok", "summary": "checked"}],
+        metrics={
+            "activeQueue": 2,
+            "freshScheduledQueue": 1,
+            "attentionQueue": 1,
+            "auditErrors": 0,
+            "cursorMismatchCount": 0,
+        },
+        pending=["等待夜間追補並再次驗證"],
+        checked_at=NOW.isoformat(),
+    )
+
+    report = health.render_report(tmp_path, now=NOW)
+
+    assert "⚠️ 需注意" in report
+    assert "尚有先前排入的頻道未完成追趕" in report
+    assert "待處理：等待夜間追補並再次驗證" in report
+
+
 def test_qwen_failure_uses_string_enum_and_never_prints_python_boolean(tmp_path):
     complete_local_receipts(tmp_path)
     qwen = tmp_path / "qwen.json"
@@ -312,11 +363,40 @@ def test_not_yet_due_baselines_are_n_a_without_false_verification_claim(tmp_path
             metrics={"baselineNotDue": True}, checked_at=NOW.isoformat(),
         )
     report = health.render_report(tmp_path, now=NOW)
-    assert "⚠️ 需注意" in report
+    assert "✅ 正常" in report
+    assert "⚠️ 需注意" not in report
     assert "已安裝，尚未到首次每週驗證" in report
     assert "已安裝，尚未到首次每月快照" in report
     assert "完整清單與 Raw 全歷史對帳通過" not in report
     assert "工作區快照、校驗與還原測試通過" not in report
+
+
+def test_baseline_not_due_marker_cannot_hide_an_anomaly(tmp_path):
+    for component in health.DAILY_COMPONENTS:
+        write_ok(tmp_path, component)
+    for component in health.WEEKLY_COMPONENTS:
+        write_ok(tmp_path, component, checked_at=NOW - timedelta(days=5))
+    health.write_component(
+        tmp_path, "workspace-snapshot", "pending", "尚未到首次排程",
+        "openclaw-discord-server-backup:123456789012345678:workspace-snapshot:v1",
+        producer="openclaw-discord-server-backup/installer.v1",
+        checks=[{"key": "first_cycle", "status": "pending", "summary": "not due"}],
+        metrics={"baselineNotDue": True},
+        anomalies=[{
+            "code": "unexpected_snapshot_state",
+            "summary": "快照基線狀態異常",
+            "impact": "無法確認快照排程狀態",
+            "dataLoss": "unknown",
+            "repairStatus": "檢查快照排程",
+        }],
+        checked_at=NOW.isoformat(),
+    )
+
+    report = health.render_report(tmp_path, now=NOW)
+
+    assert "✅ 正常" not in report
+    assert "⚠️ 需注意" in report
+    assert "快照基線狀態異常" in report
 
 
 def test_stale_weekly_raw_is_not_misreported_as_index_or_workspace_snapshot(tmp_path):
@@ -367,3 +447,16 @@ def test_yesterday_qwen_receipt_cannot_render_as_synced_today(tmp_path):
     assert "✅ 正常" not in report
     assert "搜尋索引：已同步" not in report
     assert "本機搜尋索引回報無法信任" in report
+
+
+def test_chain_failure_forces_red_even_with_older_success(tmp_path):
+    now = NOW
+    report = health.render_report(tmp_path, now=now, chain_closeout_valid=False)
+    assert '❌ 異常' in report
+
+
+def test_failed_chain_gemini_cannot_fall_back_to_old_manifest(tmp_path):
+    now = NOW
+    report = health.render_report(tmp_path, now=now, gemini_closeout_valid=False)
+    assert '❌ 異常' in report
+    assert '本次每日鏈的 Gemini' in report

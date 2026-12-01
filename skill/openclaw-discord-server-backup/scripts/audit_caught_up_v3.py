@@ -138,6 +138,36 @@ def requeue(state: dict[str, Any], queue: dict[str, Any], live_new: list[dict[st
     queue["updatedAt"] = now
 
 
+def classify_active_queue(
+    queue: dict[str, Any],
+    *,
+    active_before: set[str],
+    live_new_keys: set[str],
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]]:
+    """Separate fresh audit discoveries from work that already needed attention.
+
+    A successful 06:10 audit is expected to discover messages that arrived after
+    the bounded daily sync. Those newly queued items are normal scheduled work,
+    not a backup warning. Any item that was already active before this audit (or
+    cannot satisfy the exact fresh-queue contract) remains attention-worthy.
+    """
+    active = [
+        item for item in queue.get("items", [])
+        if item.get("status") in ACTIVE_QUEUE
+    ]
+    fresh = [
+        item for item in active
+        if item.get("entryKey") in live_new_keys
+        and item.get("entryKey") not in active_before
+        and item.get("status") == "queued"
+        and item.get("reason") == "live_probe_found_new_messages"
+        and int(item.get("attempts") or 0) == 0
+    ]
+    fresh_ids = {id(item) for item in fresh}
+    attention = [item for item in active if id(item) not in fresh_ids]
+    return active, fresh, attention
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="Audit V3 backup state by probing every entry after its cursor.")
     ap.add_argument("--state", required=True)
@@ -163,6 +193,11 @@ def main() -> int:
     excluded = []
     entries = state.get("entries", {})
     invalidated_queue_items = invalidate_excluded_queue(queue, entries)
+    active_before = {
+        str(item.get("entryKey"))
+        for item in queue.get("items", [])
+        if item.get("status") in ACTIVE_QUEUE and item.get("entryKey")
+    }
 
     for key, entry in entries.items():
         if entry_is_excluded(entry):
@@ -194,7 +229,11 @@ def main() -> int:
     # Report the queue after this audit's mutations. Computing this before
     # requeue made newly discovered work invisible to the health receipt and
     # could incorrectly render the channel backup as fully caught up.
-    active_queue = [item for item in queue.get("items", []) if item.get("status") in ACTIVE_QUEUE]
+    active_queue, fresh_scheduled_queue, attention_queue = classify_active_queue(
+        queue,
+        active_before=active_before,
+        live_new_keys={str(row["key"]) for row in live_new},
+    )
 
     result = {
         "checkedAt": datetime.now(timezone.utc).isoformat(),
@@ -203,6 +242,10 @@ def main() -> int:
         "excluded": excluded,
         "invalidatedQueueItems": invalidated_queue_items,
         "activeQueue": len(active_queue),
+        "freshScheduledQueue": len(fresh_scheduled_queue),
+        "attentionQueue": len(attention_queue),
+        "auditErrors": len(errors),
+        "cursorMismatchCount": len(cursor_mismatch),
         "notHealthy": not_healthy,
         "cursorMismatch": cursor_mismatch,
         "nullCursor": null_cursor,

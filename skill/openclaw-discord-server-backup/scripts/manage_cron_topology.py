@@ -164,6 +164,11 @@ def validate_manifest(manifest: dict[str, Any]) -> None:
         raise CronManagerError("health report must run at 07:05")
     if by_role["workspace-snapshot"]["schedule"] != "0 7 1 * *":
         raise CronManagerError("workspace recovery snapshot must remain monthly at 07:00 on day one")
+    merged = {"discovery", "daily-sync-1", "daily-sync-2", "daily-sync-3", "caught-up-audit"}
+    if any(by_role[role].get("enabled") is not False for role in merged):
+        raise CronManagerError("merged daily components must remain disabled manual entries")
+    if any(by_role[role].get("enabled", True) is not True for role in {"core-backup", "health-report"}):
+        raise CronManagerError("daily chain and finalizer must remain enabled")
     daily = [by_role[f"daily-sync-{index}"] for index in (1, 2, 3)]
     if any(
         row.get("kind") != "command"
@@ -353,7 +358,7 @@ def render_jobs(manifest: dict[str, Any], context: RenderContext) -> list[dict[s
             "role": role,
             "name": row["name"],
             "description": row["description"],
-            "enabled": True,
+            "enabled": row.get("enabled", True),
             "schedule": {
                 "kind": "cron",
                 "expr": row["schedule"],
@@ -1644,7 +1649,7 @@ def apply_plan(
             actual = staged_by_key.get(expected["declarationKey"])
             if actual is None:
                 raise CronManagerError("owned job disappeared before activation")
-            client.set_enabled(str(actual["id"]), True)
+            client.set_enabled(str(actual["id"]), bool(expected["enabled"]))
             mutations += 1
             if fault_after is not None and mutations >= fault_after:
                 raise CronManagerError("injected reconciliation failure")

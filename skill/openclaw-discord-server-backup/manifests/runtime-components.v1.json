@@ -25,7 +25,7 @@
     },
     "run_managed_component.py": {
       "relativePath": "scripts/run_managed_component.py",
-      "sha256": "4a03730e052352b2161f62ad79357c61e3f30a69a59d3f14446f29cf282d8f7e",
+      "sha256": "4d98533fcbbe4c4d8bc59ab678b45b37511a91fcdce0cb4fd5641ea2208e0469",
       "mode": "0600",
       "owner": "effective-user",
       "links": 1

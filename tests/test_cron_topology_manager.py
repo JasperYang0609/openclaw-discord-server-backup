@@ -198,6 +198,11 @@ def test_manifest_contract_and_rendered_commands(tmp_path):
     desired, _ = render(tmp_path)
     by_role = {row["role"]: row for row in desired}
     assert len(desired) == 11
+    assert {row["role"] for row in desired if row["enabled"] is False} == {
+        "discovery", "daily-sync-1", "daily-sync-2", "daily-sync-3", "caught-up-audit",
+    }
+    assert sum(row["enabled"] is True for row in desired) == 6
+    assert by_role["health-report"]["payload"]["timeoutSeconds"] >= 18000
     assert by_role["core-backup"]["schedule"]["expr"] == "10 5 * * *"
     assert by_role["backlog"]["schedule"]["expr"] == "10 23,0,1,2,3,4 * * *"
     assert by_role["workspace-snapshot"]["schedule"]["expr"] == "0 7 1 * *"
@@ -313,7 +318,7 @@ def test_fresh_transaction_enables_only_after_canaries(tmp_path):
     result = manager.apply_plan(client, [], desired, context.receipt_dir, context.workspace)
     assert result["status"] == "ready"
     assert len(client.jobs) == len(desired)
-    assert all(row["enabled"] for row in client.jobs)
+    assert {r["declarationKey"]: r["enabled"] for r in client.jobs} == {r["declarationKey"]: r["enabled"] for r in desired}
     canary_index = client.events.index(("canary",))
     lock_index = next(index for index, event in enumerate(client.events) if event[0] == "daily-lock")
     enable_indices = [index for index, event in enumerate(client.events) if event[0] == "enabled" and event[2] is True]
@@ -345,7 +350,7 @@ def test_fault_rolls_back_enabled_state_and_created_jobs(tmp_path):
     with pytest.raises(manager.CronManagerError):
         manager.apply_plan(client, current, desired, context.receipt_dir, context.workspace, fault_after=3)
     assert len(client.jobs) == 2
-    assert all(row["enabled"] for row in client.jobs)
+    assert {r["declarationKey"]: r["enabled"] for r in client.jobs} == {r["declarationKey"]: r["enabled"] for r in current}
     assert {row["declarationKey"] for row in client.jobs} == {row["declarationKey"] for row in current}
 
 
@@ -417,7 +422,7 @@ def test_receipt_backed_post_commit_rollback_restores_exact_topology(tmp_path):
     original[0]["description"] = "old description"
     client = FakeClient(original)
     result = manager.apply_plan(client, original, desired, context.receipt_dir, context.workspace, run_canary=False)
-    assert all(row["enabled"] for row in client.jobs)
+    assert {r["declarationKey"]: r["enabled"] for r in client.jobs} == {r["declarationKey"]: r["enabled"] for r in desired}
     rollback_result = manager.rollback_committed_transaction(client, Path(result["transaction"]))
     assert rollback_result["status"] == "rolled_back_after_commit"
     assert len(client.jobs) == len(original)
@@ -508,7 +513,7 @@ def test_existing_owned_jobs_are_all_disabled_before_first_mutation(tmp_path):
     manager.apply_plan(client, current, desired, context.receipt_dir, context.workspace, run_canary=False)
     first_converge = next(index for index, event in enumerate(client.events) if event[0] == "converge")
     disabled_before = [event for event in client.events[:first_converge] if event[0] == "enabled" and event[2] is False]
-    assert {event[1] for event in disabled_before} == {row["id"] for row in current}
+    assert {event[1] for event in disabled_before} == {row["id"] for row in current if row["enabled"]}
 
 
 def test_cron_add_uses_isolated_session_target_for_daily_command(tmp_path):
@@ -597,7 +602,7 @@ def test_quiescence_disables_all_owned_before_filesystem_phase_and_restores(tmp_
     transaction = Path(result["transaction"])
     assert manager.verify_receipt(transaction)
     manager.rollback_committed_transaction(client, transaction)
-    assert all(row["enabled"] is True for row in client.jobs)
+    assert {r["id"]: r["enabled"] for r in client.jobs} == {r["id"]: r["enabled"] for r in current}
 
 
 def test_quiescence_refuses_running_owned_job_without_mutation(tmp_path):
