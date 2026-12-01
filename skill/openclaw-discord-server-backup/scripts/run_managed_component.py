@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import importlib.util
+import hashlib
 import json
 import os
 import subprocess
@@ -254,6 +255,8 @@ def parse_metrics(text: str) -> dict[str, Any]:
                 "writtenMessages", "refreshedMessages", "mergedMessages",
                 "queued", "totalRead",
                 "optionalRichPending",
+                "freshScheduledQueue", "attentionQueue", "auditErrors",
+                "cursorMismatchCount",
             ):
                 if key in data and isinstance(data[key], (int, float, bool)):
                     metrics[key] = data[key]
@@ -311,8 +314,24 @@ def success_summary(role: str, metrics: dict[str, Any]) -> tuple[str, str, list[
         pending = ["本輪達到安全上限，下一批會從驗證游標續做"] if int(metrics.get("activeQueueLeft", 0)) else []
         return ("pending" if pending else "ok"), (pending[0] if pending else "本輪日常同步已完成"), pending
     if role == "caught-up-audit":
-        pending = ["尚有頻道待追趕"] if int(metrics.get("activeQueue", 0)) else []
-        return ("pending" if pending else "ok"), ("尚有頻道待追趕" if pending else "追平稽核通過"), pending
+        active = int(metrics.get("activeQueue", 0))
+        fresh = int(metrics.get("freshScheduledQueue", 0))
+        attention = int(metrics.get("attentionQueue", active if active else 0))
+        audit_errors = int(metrics.get("auditErrors", 0))
+        cursor_mismatches = int(metrics.get("cursorMismatchCount", 0))
+        if audit_errors or cursor_mismatches:
+            summary = "追平稽核發現讀取或游標異常"
+            return "warning", summary, ["需要檢查追平稽核異常"]
+        if attention:
+            summary = "尚有先前排入的頻道未完成追趕"
+            return "pending", summary, ["等待夜間追補並再次驗證"]
+        if active and fresh == active:
+            return "ok", f"追平稽核通過；{fresh} 個新訊息項目已排入今晚自動追補", []
+        if active:
+            # Old audit output without the new queue classification must remain
+            # fail-closed instead of turning an unknown active queue green.
+            return "pending", "尚有頻道待追趕", ["等待夜間追補並再次驗證"]
+        return "ok", "追平稽核通過", []
     if role == "backlog":
         pending = ["夜間 backlog 尚未清空，下一輪會續做"] if int(metrics.get("activeQueueLeft", 0)) else []
         return ("pending" if pending else "ok"), (pending[0] if pending else "夜間追趕已完成"), pending
@@ -377,6 +396,7 @@ def run_role(args: argparse.Namespace) -> int:
     config = read_config(config_path)
     timezone_name = str(config.get("timezone") or "Asia/Taipei")
     today = datetime.now(ZoneInfo(timezone_name)).date().isoformat()
+    started_at = datetime.now().astimezone().isoformat()
     commands = command_for(
         args.role, workspace=workspace, config_path=config_path, config=config,
         backup_root=backup_root, receipt_dir=receipt_dir, today=today,
@@ -468,7 +488,7 @@ def run_role(args: argparse.Namespace) -> int:
         if args.role in {"daily-sync-1", "daily-sync-2", "daily-sync-3"}
         else "openclaw-discord-server-backup/run-managed-component.v1"
     )
-    health.write_component(
+    component_path = health.write_component(
         receipt_dir, args.role, status, summary, args.declaration_key,
         producer=producer,
         checks=[{
@@ -478,6 +498,26 @@ def run_role(args: argparse.Namespace) -> int:
         }],
         metrics=metrics, anomalies=anomalies, pending=pending,
     )
+    # Execution completion is independent from health/queue debt. Skips are not completion.
+    component = json.loads(component_path.read_text(encoding="utf-8"))
+    source_files = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in HERE.glob("*.py")}
+    component["execution"] = {
+        "sourceSha256": hashlib.sha256(json.dumps(source_files, sort_keys=True, separators=(",", ":")).encode()).hexdigest(),
+        "parametersSha256": hashlib.sha256(json.dumps({
+            "role": args.role, "workspace": str(workspace), "configPath": str(config_path),
+            "configSha256": hashlib.sha256(config_path.read_bytes()).hexdigest(),
+            "backupRoot": str(backup_root), "receiptDir": str(receipt_dir),
+            "declarationKey": args.declaration_key, "openclawBin": args.openclaw_bin,
+        }, sort_keys=True, separators=(",", ":")).encode()).hexdigest(),
+        "schema": "backup-component-execution.v1",
+        "completed": returncode == 0 and not safe_skip and not inventory_skip,
+        "guildId": str(config["guildId"]),
+        "runId": os.environ.get("OPENCLAW_BACKUP_CHAIN_RUN_ID"),
+        "date": today, "startedAt": started_at,
+        "completedAt": datetime.now().astimezone().isoformat(),
+        "exitCode": returncode,
+    }
+    health.atomic_json(component_path, component)
     print(f"[{args.role}] {summary}")
     # Safe lock contention is an expected, data-preserving skip. Returning
     # success keeps OpenClaw's failure alert (which excludes skipped runs) from
@@ -551,11 +591,38 @@ def verify_topology_and_render(args: argparse.Namespace) -> int:
     health_config = config.get("health") if isinstance(config.get("health"), dict) else {}
     gemini_value = health_config.get("geminiManifestPath")
     qwen_value = health_config.get("qwenReceiptPath")
+    gemini_closeout_valid = None
+    adapter = ((config.get("dailyChain") or {}).get("gemini") or {})
+    if adapter.get("enabled") is True:
+        root = workspace / "knowledge-lancedb"
+        try:
+            index = json.loads((root / "reports/managed-index-closeout.json").read_text())
+            snapshot = json.loads((root / "reports/managed-snapshot-closeout.json").read_text())
+            run_id = os.environ.get("OPENCLAW_BACKUP_CHAIN_RUN_ID")
+            context = index["context"]
+            if (not run_id or os.environ.get("OPENCLAW_BACKUP_CHAIN_STATUS") != "completed"
+                or context != snapshot["context"] or context["runId"] != run_id
+                or context["guildId"] != guild_id
+                or context["declarationKey"] != f"openclaw-discord-server-backup:{guild_id}:core-backup:v1"
+                or context["date"] != datetime.now(ZoneInfo(timezone_name)).date().isoformat()
+                or index.get("ok") is not True or snapshot.get("ok") is not True):
+                raise RuntimeError("Gemini closeout not complete for this chain")
+            gemini_value = str(root / "reports/incremental-manifest.latest.json")
+            gemini_closeout_valid = True
+        except (OSError, ValueError, KeyError, RuntimeError):
+            # Preserve the knowledge error section; never fall back to an old
+            # successful manifest or another provider when this closeout failed.
+            gemini_closeout_valid = False
+        qwen_value = None
+
     report = health.render_report(
         receipt_dir,
         now=datetime.now(ZoneInfo(timezone_name)),
         gemini_manifest=Path(os.path.abspath(Path(gemini_value).expanduser())) if gemini_value else None,
         qwen_receipt=Path(os.path.abspath(Path(qwen_value).expanduser())) if qwen_value else None,
+        gemini_closeout_valid=gemini_closeout_valid,
+        chain_closeout_valid=(os.environ.get("OPENCLAW_BACKUP_CHAIN_STATUS") == "completed")
+            if os.environ.get("OPENCLAW_BACKUP_CHAIN_RUN_ID") else None,
     )
     print(report)
     return 0 if proc.returncode == 0 else 2
@@ -570,8 +637,12 @@ def main() -> int:
     parser.add_argument("--receipt-dir", required=True)
     parser.add_argument("--declaration-key", required=True)
     parser.add_argument("--openclaw-bin", required=True)
+    parser.add_argument("--chain-child", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
     try:
+        if args.role in {"core-backup", "health-report"} and not args.chain_child:
+            chain = load_sibling("run_daily_chain.py")
+            return chain.run_chain(args)
         if args.role == "health-report":
             return verify_topology_and_render(args)
         return run_role(args)

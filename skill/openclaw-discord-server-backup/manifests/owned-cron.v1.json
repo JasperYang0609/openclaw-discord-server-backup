@@ -14,12 +14,12 @@
     {
       "role": "core-backup",
       "name": "Discord 備份｜核心文件",
-      "description": "Backup and verify workspace core files without exposing routine technical output.",
+      "description": "Single bounded daily chain entry; health finalizer can execute missing predecessors without waiting for scheduler admission.",
       "schedule": "10 5 * * *",
       "kind": "command",
       "runnerRole": "core-backup",
-      "timeoutSeconds": 900,
-      "noOutputTimeoutSeconds": 300,
+      "timeoutSeconds": 18300,
+      "noOutputTimeoutSeconds": 180,
       "outputMaxBytes": 65536,
       "delivery": "none"
     },
@@ -33,7 +33,8 @@
       "timeoutSeconds": 1800,
       "noOutputTimeoutSeconds": 300,
       "outputMaxBytes": 65536,
-      "delivery": "none"
+      "delivery": "none",
+      "enabled": false
     },
     {
       "role": "daily-sync-1",
@@ -46,7 +47,8 @@
       "noOutputTimeoutSeconds": 300,
       "outputMaxBytes": 65536,
       "delivery": "none",
-      "sharedLock": "state-parent-channel-backup"
+      "sharedLock": "state-parent-channel-backup",
+      "enabled": false
     },
     {
       "role": "daily-sync-2",
@@ -59,7 +61,8 @@
       "noOutputTimeoutSeconds": 300,
       "outputMaxBytes": 65536,
       "delivery": "none",
-      "sharedLock": "state-parent-channel-backup"
+      "sharedLock": "state-parent-channel-backup",
+      "enabled": false
     },
     {
       "role": "daily-sync-3",
@@ -72,7 +75,8 @@
       "noOutputTimeoutSeconds": 300,
       "outputMaxBytes": 65536,
       "delivery": "none",
-      "sharedLock": "state-parent-channel-backup"
+      "sharedLock": "state-parent-channel-backup",
+      "enabled": false
     },
     {
       "role": "caught-up-audit",
@@ -84,17 +88,18 @@
       "timeoutSeconds": 1800,
       "noOutputTimeoutSeconds": 300,
       "outputMaxBytes": 65536,
-      "delivery": "none"
+      "delivery": "none",
+      "enabled": false
     },
     {
       "role": "health-report",
       "name": "Discord 備份｜每日健康報告",
-      "description": "Emit one plain-language health report after backup and optional local-index snapshots.",
+      "description": "Single bounded daily chain entry; health finalizer can execute missing predecessors without waiting for scheduler admission.",
       "schedule": "5 7 * * *",
       "kind": "command",
       "runnerRole": "health-report",
-      "timeoutSeconds": 180,
-      "noOutputTimeoutSeconds": 60,
+      "timeoutSeconds": 18300,
+      "noOutputTimeoutSeconds": 180,
       "outputMaxBytes": 32768,
       "delivery": "announce"
     },

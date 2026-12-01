@@ -247,6 +247,53 @@ def test_backlog_metrics_create_pending_receipt(monkeypatch, tmp_path):
     assert receipt["metrics"]["activeQueueLeft"] == 2
 
 
+def test_fresh_audit_queue_is_normal_scheduled_work(monkeypatch, tmp_path):
+    args, workspace, _ = make_args(tmp_path, "caught-up-audit")
+    monkeypatch.setattr(runner, "command_for", lambda *a, **kw: [[
+        sys.executable, "-c",
+        "import json; print(json.dumps({'activeQueue':11,'freshScheduledQueue':11,'attentionQueue':0,'auditErrors':0,'cursorMismatchCount':0}))",
+    ]])
+
+    assert runner.run_role(args) == 0
+    receipt = json.loads(
+        (workspace / "memory/health/components/caught-up-audit.json").read_text(encoding="utf-8")
+    )
+    assert receipt["status"] == "ok"
+    assert receipt["pending"] == []
+    assert "11 個新訊息項目" in receipt["summary"]
+
+
+def test_preexisting_audit_queue_remains_pending(monkeypatch, tmp_path):
+    args, workspace, _ = make_args(tmp_path, "caught-up-audit")
+    monkeypatch.setattr(runner, "command_for", lambda *a, **kw: [[
+        sys.executable, "-c",
+        "import json; print(json.dumps({'activeQueue':2,'freshScheduledQueue':1,'attentionQueue':1,'auditErrors':0,'cursorMismatchCount':0}))",
+    ]])
+
+    assert runner.run_role(args) == 0
+    receipt = json.loads(
+        (workspace / "memory/health/components/caught-up-audit.json").read_text(encoding="utf-8")
+    )
+    assert receipt["status"] == "pending"
+    assert receipt["execution"]["completed"] is True
+    assert receipt["pending"] == ["等待夜間追補並再次驗證"]
+
+
+def test_audit_read_error_remains_warning(monkeypatch, tmp_path):
+    args, workspace, _ = make_args(tmp_path, "caught-up-audit")
+    monkeypatch.setattr(runner, "command_for", lambda *a, **kw: [[
+        sys.executable, "-c",
+        "import json; print(json.dumps({'activeQueue':0,'freshScheduledQueue':0,'attentionQueue':0,'auditErrors':1,'cursorMismatchCount':0}))",
+    ]])
+
+    assert runner.run_role(args) == 0
+    receipt = json.loads(
+        (workspace / "memory/health/components/caught-up-audit.json").read_text(encoding="utf-8")
+    )
+    assert receipt["status"] == "warning"
+    assert receipt["pending"] == ["需要檢查追平稽核異常"]
+
+
 def test_runtime_config_cannot_redirect_python_or_openclaw_executables(tmp_path):
     args, workspace, customer = make_args(tmp_path, "backlog")
     config_path = workspace / "memory/config.json"

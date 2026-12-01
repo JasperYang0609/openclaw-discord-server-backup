@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Treat messages newly discovered by the 06:10 audit as normal scheduled
+  catch-up work instead of making every busy-day health report yellow. Existing
+  queue debt, audit read failures, and cursor mismatches still render non-green.
+
 - Preserve Discord component-only messages (including Status Update UI cards) in
   legacy raw Markdown writers, and let the weekly append-only reconcile add
   idempotent component supplements for previously archived blank message IDs.

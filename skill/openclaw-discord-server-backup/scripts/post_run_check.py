@@ -427,6 +427,7 @@ def main() -> int:
     results: list[tuple[str, bool, str]] = []
 
     skill_required = [
+        "scripts/run_daily_chain.py",
         "SKILL.md",
         "scripts/run_backlog_worker_v3.py",
         "scripts/audit_caught_up_v3.py",
