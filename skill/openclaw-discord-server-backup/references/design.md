@@ -29,16 +29,16 @@ Recommended top-level shape:
 }
 ```
 
-Recommended entry:
+Example thread entry (all names and IDs below are placeholders, not live targets):
 
 ```json
 {
-  "type": "channel|thread",
-  "channelId": "1493235887906099340",
-  "parentChannel": "openclaw優化研究",
-  "relativePath": "openclaw優化研究/IG finder",
-  "lastWrittenMessageId": "1493073514205413476",
-  "lastMessageId": "1493073514205413476",
+  "type": "thread",
+  "channelId": "EXAMPLE_THREAD_ID",
+  "parentChannel": "範例頻道",
+  "relativePath": "範例頻道/範例討論串",
+  "lastWrittenMessageId": "EXAMPLE_MESSAGE_ID",
+  "lastMessageId": "EXAMPLE_MESSAGE_ID",
   "lastSeenMessageId": null,
   "syncStatus": "healthy",
   "backlogReason": null,
@@ -137,4 +137,4 @@ Mark hot entries by priority rather than bypassing safety:
 - larger worker budget if needed
 - optional extra mini-sync windows
 
-Examples: `寫code`, `VASO`, incident/monitoring threads.
+Examples: `範例開發頻道`, `範例專案討論串`, incident/monitoring threads.

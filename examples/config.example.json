@@ -28,6 +28,6 @@
     "openclaw-discord-server-backup"
   ],
   "health": {
-    "qwenReceiptPath": null
+    "geminiManifestPath": null
   }
 }

@@ -4,10 +4,8 @@ The installer and `manifests/owned-cron.v1.json` are the only sources of truth f
 customer cron creation and upgrades. Do not hand-create this topology during a
 normal installation.
 
-- 05:10 core workspace backup
-- 05:25 deterministic channel/thread discovery
-- 05:30, 05:40, 05:50 deterministic rich daily sync under one shared file lock
-- 06:10 caught-up audit
+- 05:10 core workspace backup → channel/thread discovery → three bounded rich daily syncs under one shared file lock → caught-up audit
+- The former 05:25, 05:30, 05:40, 05:50 and 06:10 declarations stay disabled. Never enable them alongside the chain.
 - 07:05 one plain-language health report
 - 23:10, 00:10, 01:10, 02:10, 03:10, 04:10 bounded backlog runs
 - Sunday 13:50 full inventory audit
@@ -19,6 +17,9 @@ Every job alerts after one real error with a one-hour cooldown; safe lock skips 
 not increment the error counter.
 
 ## Normal install
+
+After the owner approves the target, data scope, jobs and reporting, run from the
+installed skill directory. The arguments below are placeholders, not real IDs.
 
 ```bash
 python3 scripts/install.py \

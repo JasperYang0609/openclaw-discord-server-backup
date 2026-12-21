@@ -2,13 +2,21 @@
 
 ## Steps
 
-0. If searchable knowledge is required, install and baseline `openclaw-lancedb-knowledge` first.
-1. Clone the GitHub repository.
-2. Run the installer with Python 3, the exact Discord server display name, stable
-   guild ID, explicit report target, agent, and timezone:
-   `python3 skill/openclaw-discord-server-backup/scripts/install.py --workspace ~/.openclaw/workspace --server-name "南方" --guild-id "GUILD_ID" --report-to "channel:REPORT_ID" --agent main --timezone Asia/Taipei`.
+0. The OpenClaw Git install only adds the skill. Do not reinstall over an existing
+   deployment. Preserve the prior skill, config, state, queue, backups and job receipts
+   before reviewing an upgrade. If searchable knowledge is required, get separate
+   approval and baseline `openclaw-lancedb-knowledge` first.
+1. Use `openclaw skills info openclaw-discord-server-backup` to confirm the target
+   workspace. From the installed skill directory run `python3 scripts/post_run_check.py`.
+   Stop on failure; the runtime manifest and its components must be owner-only (0600).
+   Obtain the owner's approval for Discord access, workspace files, backup location,
+   schedules and report destination. Never ask for a token in chat.
+2. With an authorized Gateway, run the installer from that same directory using Python 3.
+   Supply the actual workspace, server display name, guild ID, report target, agent and
+   timezone as arguments. Example only (default workspace, placeholder IDs):
+   `python3 scripts/install.py --workspace ~/.openclaw/workspace --server-name "範例社群" --guild-id "GUILD_ID" --report-to "channel:REPORT_ID" --agent main --timezone Asia/Taipei`.
    A fresh default install creates the real directory
-   `~/Desktop/南方資料備份/Discord資料`. For an explicitly approved custom location,
+   `~/Desktop/範例社群資料備份/Discord資料`. For an explicitly approved custom location,
    use `--backup-root /absolute/path`; this prevents creation of a second Desktop root.
 3. Let the installer render, stage, canary-test, activate, and exactly verify all 11
    owned declarations (six enabled, five merged daily manual entries disabled). A successful normal run reports `READY`; an identical rerun changes
@@ -89,5 +97,4 @@ Never re-enable the five merged schedules. Gemini remains a separate owner: when
 configured, deploy its fixed closeout wrappers and disable only its exact two old
 cron IDs separately. Merge dailyChain.gemini enabled/root/snapshotRoot settings;
 do not overwrite existing config, provider, source-map or credential settings.
-See scripts/run_daily_chain.py and the source repository's
-docs/reports/2026-11-23-missed-cron-chain-handoff.md for evidence and rollback.
+See `scripts/run_daily_chain.py` for the chain and `references/recovery.md` for recovery guidance.

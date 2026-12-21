@@ -1,5 +1,26 @@
 # OpenClaw Discord Server Backup
 
+## 公版快速安裝（繁中・免改原始碼）
+
+**只適用於全新安裝。** 已有同名技能、客製內容、備份設定或排程時，先停下來，保留原版技能、設定、狀態、佇列、備份及排程回復點。請管理員在隔離副本核對差異和升級方式；不要強制覆寫、先刪舊版或另建重複排程。這是固定版本的 Git 安裝，不會隨主分支自動更新。
+
+在目標 OpenClaw 工作區的終端機（macOS／Linux，需 Git）執行**整段**。括號內的 `umask 077` 只保護這次安裝，避免執行元件因權限過寬而無法通過自檢。遇到安全提示，請本人核對來源與內容後再決定是否同意。
+
+```sh
+(
+  set -e
+  umask 077
+  openclaw skills install git:JasperYang0609/openclaw-discord-server-backup@install-2026.12.21
+  openclaw skills info openclaw-discord-server-backup
+)
+```
+
+**原廠指令只安裝技能。** `info` 請核對名稱和所在工作區；看得到技能，不代表已連上 Discord、建立排程或完成備份。
+
+安裝後可直接請 OpenClaw：「先依這個技能的 `references/customer-install.md` 自檢，列出要讀取的 Discord 範圍、工作區文件、備份位置、排程與通報對象，等我確認再設定。」本人須有權備份該伺服器，並授權 Discord 讀取與指定頻道通報。請確認伺服器名稱與 ID、通報頻道 ID、工作區、代理和時區；不要在對話貼權杖。
+
+確認後由 OpenClaw 或管理員用 Python 3 執行**已安裝技能內**的 `scripts/install.py`，需可用且已授權的 Gateway。只有取得 `READY` 並通過 `scripts/post_run_check.py` 才算設定完成；`PARTIAL_MANUAL_ACTION` 只建好離線檔案。保留交易回執，再核對首次備份、稽核及 07:05 健康報告。搜尋索引另需授權。
+
 OpenClaw-specific skill for reliable Discord server/channel/thread backup.
 
 It uses V3 cursor state, explicit backlog queue, deterministic workers, and live audit probes so high-volume channels do not silently fall behind. It also ships a deterministic core-workspace backup engine for root-level Markdown files and `memory/`, with exact SHA-256 manifests and an isolated restore canary.
@@ -14,14 +35,14 @@ Status Update UI cards, and weekly repair appends idempotent supplements for old
 message IDs that were previously stored without their component body.
 `lastBackup` alone is not completion or rich-content proof.
 
-## Install
+## Configure backups after approval (operator reference)
 
-Clone this repo, then run the transactional installer with Python 3:
+From the installed skill directory shown by `skills info`, run `python3 scripts/post_run_check.py` first. Stop on failure. After owner approval, run the transactional installer with the actual workspace, server, reporting destination, agent and timezone as arguments. The example below uses the default workspace and placeholders; no second clone or source edits are needed.
 
 ```bash
-python3 skill/openclaw-discord-server-backup/scripts/install.py \
+python3 scripts/install.py \
   --workspace ~/.openclaw/workspace \
-  --server-name "南方" \
+  --server-name "範例社群" \
   --guild-id "DISCORD_GUILD_ID" \
   --report-to "channel:REPORT_CHANNEL_ID" \
   --agent main \
@@ -32,7 +53,7 @@ For a fresh default macOS installation, `--server-name` is required. The install
 creates one real Desktop folder named `<Discord伺服器名稱>資料備份`, for example:
 
 ```text
-~/Desktop/南方資料備份/
+~/Desktop/範例社群資料備份/
 ├── Discord資料/
 └── 核心文件/          # created/populated by the core-backup job
     ├── latest/
@@ -46,8 +67,9 @@ explicitly chosen a non-Desktop location; a custom root disables automatic Deskt
 folder creation. Existing backup trees are never moved automatically.
 
 The installer owns the full cron topology. It performs complete-inventory checks,
-stages jobs disabled, runs isolated-command and shared-file-lock canaries, enables the complete
-set last, verifies exact contracts, and rolls back on failure. A byte-identical rerun
+stages jobs disabled, runs isolated-command and shared-file-lock canaries, then enables
+six declarations and keeps the five merged daily declarations disabled. It verifies
+exact contracts and rolls back on failure. A byte-identical rerun
 is a no-op. Unknown or look-alike jobs are reported and left untouched; legacy
 adoption requires an explicit ID plus SHA-256 fingerprint map.
 

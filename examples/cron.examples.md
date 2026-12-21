@@ -13,22 +13,21 @@ are never deleted; adoption requires an explicit checksummed map.
 
 Schedule: daily 05:10, before Discord discovery and sync.
 
-Use `skill/openclaw-discord-server-backup/prompts/core-backup.md`. Replace
-`{{WORKSPACE_ROOT}}` and `{{BACKUP_ROOT}}` with customer-specific absolute paths.
+The installer supplies the workspace and backup paths; do not edit prompt templates.
 For the default installer layout, `{{BACKUP_ROOT}}` is the real Desktop customer root
-reported by the installer, for example `/Users/customer/Desktop/南方資料備份`; do
+reported by the installer, for example `~/Desktop/範例社群資料備份`; do
 not pass the Discord-only `Discord資料/` child to the core backup engine.
 The job invokes `scripts/core_workspace_backup.py`, refreshes a staged and manifest-verified `核心文件/latest/` every run, creates at most one immutable `核心文件/snapshots/YYYY-MM-DD/` snapshot per local calendar day, and runs an isolated restore canary. It discovers root-level Markdown files dynamically and backs up the entire `memory/` folder; do not replace the engine with prompt-written copy logic or a hardcoded filename list.
 
 ## Discovery
 
-Schedule: daily 05:25.
+Runs in the 05:10 daily chain. The former 05:25 declaration stays disabled.
 
 Discovery only registers channels/threads and creates folders. It must not read messages.
 
 ## Daily sync
 
-Schedules: daily 05:30, 05:40, and 05:50.
+Runs in the daily chain after discovery. The former 05:30, 05:40 and 05:50 declarations stay disabled.
 
 The installer runs `scripts/run_daily_sync_v3.py` through the deterministic managed
 component runner with the V3 hard limits (30/60/4):
@@ -74,7 +73,7 @@ customer cron definitions must keep the night-only schedule above.
 
 ## Audit
 
-Schedule: daily 06:10.
+Runs in the daily chain after sync. The former 06:10 declaration stays disabled.
 
 The prompt should run `scripts/audit_caught_up_v3.py` and report any false healthy entries.
 The backlog worker also emits `auditWarnings` every run for stuck active catch-ups.
@@ -105,7 +104,7 @@ Schedule: daily 07:05.
 
 Routine components use silent delivery and write owner-only structured receipts.
 The health job first verifies the owned topology, then announces one Traditional
-Chinese report. Current-day daily and Qwen evidence is required; weekly and monthly
+Chinese report. Daily evidence and any configured Gemini evidence must be current; weekly and monthly
 evidence uses its own cadence. A newly installed job that has not reached its first
 scheduled run is shown as `需注意／已安裝，尚未到首次驗證`, never as passed.
 
@@ -119,12 +118,10 @@ For customer compatibility migrations, also use `scripts/snapshot_deployment_ass
 
 ## LanceDB incremental indexing
 
-Schedule: after backup and audit, for example daily 06:30.
-
-The prompt should run `scripts/run_lancedb_incremental.py` with the customer config.
-
-Recommended customer flow: install and baseline the separate local knowledge product
-first, then pass its explicit receipt path to this installer. This backup product
-does not create, remove, or guess Qwen-owned cron jobs or paths.
+Optional, after backup and audit. Obtain separate approval before transmitting or
+indexing content. Install and baseline `openclaw-lancedb-knowledge` first with
+Google Gemini `gemini-embedding-001`, then supply its explicit incremental manifest
+path via `--gemini-manifest`. This does not enable indexing or transfer ownership
+of the knowledge product's jobs.
 
 If exact Discord wording, examples, or chronology must be searchable, add a separate source-map entry for `**/raw/**/*.md`; the summary-only default intentionally does not index raw chat. Back up the LanceDB database, index state, configuration, metadata rules, and embedding cache as recovery assets because deterministic tags are stored on chunk rows inside the local database.
