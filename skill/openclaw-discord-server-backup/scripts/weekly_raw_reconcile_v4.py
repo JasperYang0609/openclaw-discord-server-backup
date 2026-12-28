@@ -727,7 +727,7 @@ def apply_missing(
         # extra, symlinked, traversing, or changed, no repair write is attempted.
         verify_evidence_bundle(recovery_root)
         if missing:
-            worker.append_batch(root, entry, missing, f"weekly full-inventory repair {now}")
+            worker.append_batch(root, worker.report_entry(entry, state), missing, f"weekly full-inventory repair {now}")
             latest = max((str(message["id"]) for message in messages), key=int)
             entry.update({
                 "lastWrittenMessageId": latest,

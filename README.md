@@ -10,7 +10,7 @@
 (
   set -e
   umask 077
-  openclaw skills install git:JasperYang0609/openclaw-discord-server-backup@install-2026.12.21
+  openclaw skills install git:JasperYang0609/openclaw-discord-server-backup@install-2026.12.28
   openclaw skills info openclaw-discord-server-backup
 )
 ```
@@ -20,6 +20,12 @@
 安裝後可直接請 OpenClaw：「先依這個技能的 `references/customer-install.md` 自檢，列出要讀取的 Discord 範圍、工作區文件、備份位置、排程與通報對象，等我確認再設定。」本人須有權備份該伺服器，並授權 Discord 讀取與指定頻道通報。請確認伺服器名稱與 ID、通報頻道 ID、工作區、代理和時區；不要在對話貼權杖。
 
 確認後由 OpenClaw 或管理員用 Python 3 執行**已安裝技能內**的 `scripts/install.py`，需可用且已授權的 Gateway。只有取得 `READY` 並通過 `scripts/post_run_check.py` 才算設定完成；`PARTIAL_MANUAL_ACTION` 只建好離線檔案。保留交易回執，再核對首次備份、稽核及 07:05 健康報告。搜尋索引另需授權。
+
+## 備份日報摘要與舊資料回填（2026.12.28）
+
+V3 寫入有完整日期的文字日報時，會在該頻道 `summary/YYYY-MM-DD.md` 產生一個可搜尋區塊，列出實際的索引筆數、快照檔數、各項結果和 Discord 來源。不把一般還原當成隔離還原；缺少證據標「未確認」。這是日報內容的摘錄，不是新的驗證收據。
+
+已安裝舊版的環境不會自動更新。先核對客製差異並保存回復點，升級整份技能，勿只替換 worker。已備份的資料不用重抓：在新版技能目錄按 `references/report-summary.md` 先預覽、確認日期後才套用。只需原本的摘要索引授權，不必加入 Raw。回填後由既有增量索引更新，勿為此重跑整條備份鏈。
 
 OpenClaw-specific skill for reliable Discord server/channel/thread backup.
 

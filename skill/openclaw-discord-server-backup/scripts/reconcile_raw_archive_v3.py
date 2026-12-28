@@ -235,7 +235,7 @@ def main() -> int:
             row["unverifiableEmptyLive"] = bool(not messages and row["stateCursor"] and not raw_ids)
             row["appended"] = 0
             if args.apply and missing:
-                worker.append_batch(root, entry, missing, f"full-history reconcile {datetime.now().isoformat()}")
+                worker.append_batch(root, worker.report_entry(entry, state), missing, f"full-history reconcile {datetime.now().isoformat()}")
                 row["appended"] = len(missing)
             if args.apply and messages:
                 now = datetime.now(timezone.utc).isoformat()

@@ -1,6 +1,11 @@
 # Changelog
 
-## Unreleased
+## 2026.12.28 — Searchable backup reports
+
+- Project explicit V3 backup report values, check outcomes and Discord links into the report date's summary. Apply explicit cross-day corrections in message order. Keep absent values unknown.
+- Add a preview-first, single-channel summary backfill from existing Raw with a shared lock and conflict checks. No change to Raw indexing, cursor policy or scheduled jobs.
+
+## Previously unreleased
 
 - Treat messages newly discovered by the 06:10 audit as normal scheduled
   catch-up work instead of making every busy-day health report yellow. Existing

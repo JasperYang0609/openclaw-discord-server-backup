@@ -47,7 +47,8 @@ Use scripts for fragile operations. Do not manually invent state transitions.
 - `scripts/bootstrap_state.py`: create/update entries from discovery inventory.
 - `scripts/migrate_state_v3.py`: upgrade existing state and build queue from partial entries.
 - `scripts/select_backlog_candidates.py`: choose queue-first backlog candidates.
-- `scripts/run_backlog_worker_v3.py`: deterministic Discord API backlog worker.
+- `scripts/run_backlog_worker_v3.py`: deterministic Discord API backlog worker. Keep its sibling `backup_report_summary.py` installed with it.
+- `scripts/backup_report_summary.py`: preview dated report summary backfill for one channel/thread. Read `references/report-summary.md` first. Never edit Raw, move a cursor, enable Raw indexing, or claim a fresh backup verification from a summary. Confirm the preview and preserve a rollback copy before `--apply`.
 - `scripts/audit_caught_up_v3.py`: full live probe and optional requeue.
 - `scripts/audit_discord_inventory_v3.py`: compare visible text channels plus active/archived threads against state by stable ID.
 - `scripts/check_daily_sync_gate.py`: fail closed when the shared backup lock is busy or today's deterministic inventory report is missing/incomplete.

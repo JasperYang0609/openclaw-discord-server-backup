@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import fcntl
+import importlib.util
 import json
 import os
 import re
@@ -16,6 +17,13 @@ from collections import defaultdict
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
 from typing import Any
+
+# The weekly reconciler also imports this worker by file path.
+_report_spec = importlib.util.spec_from_file_location(
+    'backup_report_summary', Path(__file__).with_name('backup_report_summary.py')
+)
+reports = importlib.util.module_from_spec(_report_spec)
+_report_spec.loader.exec_module(reports)
 
 ACTIVE = {"queued", "catching_up", "retry"}
 TZ_TAIPEI = timezone(timedelta(hours=8))
@@ -388,6 +396,10 @@ def append_component_supplements(
     return len(pending)
 
 
+def report_entry(entry, state):
+    return dict(entry, guildId=entry.get('guildId') or state.get('guildId'))
+
+
 def append_batch(root: Path, entry: dict[str, Any], msgs: list[dict[str, Any]], run_label: str) -> int:
     rel = entry.get("relativePath")
     if not rel:
@@ -402,8 +414,6 @@ def append_batch(root: Path, entry: dict[str, Any], msgs: list[dict[str, Any]], 
             continue
         seen.add(message_id)
         unique.append(msg)
-    if not unique:
-        return 0
     by_day: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for msg in unique:
         by_day[msg_day_tw(msg)].append(msg)
@@ -432,6 +442,10 @@ def append_batch(root: Path, entry: dict[str, Any], msgs: list[dict[str, Any]], 
             f.write("\n### 重要連結 / 檔案\n")
             for x in s["links"]:
                 f.write(f"- {x}\n")
+    # A retry after Raw was committed must still repair a missing projection.
+    report_days = {parsed[0] for msg in msgs if (parsed := reports.parse(str(msg.get('content') or '')))}
+    if report_days:
+        reports.refresh(root, entry, apply=True, days=report_days)
     return len(unique)
 
 
@@ -770,7 +784,7 @@ def main() -> int:
                     status = "caught_up"
                     break
                 msgs = sorted(msgs, key=lambda m: int(m["id"]))
-                appended = append_batch(root, entry, msgs, run_label)
+                appended = append_batch(root, report_entry(entry, state), msgs, run_label)
                 cursor = msgs[-1]["id"]
                 added += appended
                 entry["lastWrittenMessageId"] = cursor
